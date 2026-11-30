@@ -60,8 +60,11 @@ python3 tests/simulate.py 300           # bots play 300 full games, checking inv
 ## Lint
 
 ```sh
-pipx run ruff check .     # Python (config in ruff.toml)
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt    # once, and again when the pinned Ruff version changes
+.venv/bin/ruff check .    # Python (config in ruff.toml)
 npm ci && npm run lint    # JavaScript, with ESLint (dev only; the game itself needs no Node)
 ```
+
+Ruff's version is pinned in `requirements-dev.txt`, which CI uses too.
 
 CI runs both, plus the tests and a 50-game simulation, before publishing the image.

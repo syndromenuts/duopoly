@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: ["static/vendor/", "node_modules/"] },
+  { ignores: ["static/vendor/", "node_modules/", ".venv/"] },
   js.configs.recommended,
   {
     // app.js is a classic script; the dice are ES modules it imports.

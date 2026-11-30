@@ -1,0 +1,2 @@
+# Dev tooling only: linting the Python code. Nothing here is needed to run the game.
+ruff==0.17.6
