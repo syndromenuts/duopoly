@@ -360,9 +360,7 @@ function renderLobby() {
   if (!joinColor || taken.includes(joinColor)) joinColor = S.colors.find((c) => !taken.includes(c));
   $("join-colors").innerHTML = S.colors.map((c) =>
     `<label><input type="radio" name="color" value="${c}"${c === joinColor ? " checked" : ""}${taken.includes(c) ? " disabled" : ""}><span style="background:${c}"></span></label>`).join("");
-  const tint = () => $("join-name").style.setProperty("--pick", joinColor || ""); // the name box wears the chosen color
-  tint();
-  $("join-colors").querySelectorAll("input").forEach((el) => (el.onchange = () => { joinColor = el.value; tint(); }));
+  $("join-colors").querySelectorAll("input").forEach((el) => (el.onchange = () => { joinColor = el.value; }));
   $("lobby-players").innerHTML = S.players.map((p) => `<li class="${p.ready ? "is-ready" : "not-ready"}">
     <span class="strip" style="background:${p.color}"></span>
     <span class="name">${esc(p.name)}</span>

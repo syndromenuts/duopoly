@@ -127,9 +127,9 @@ html:has(#game:not([hidden])) { scrollbar-gutter: stable; } /* the scroll bar co
 #lobby:has(#join-form:not([hidden])) > #lobby-top ~ .card { display: none; } /* no rules box before you join */
 #lobby:has(#join-form:not([hidden])) { padding-bottom: 0; } /* the first screen is exactly one screen tall, so no scroll bar */
 #join-form { background: none; box-shadow: none; } /* the join form sits straight on the wood, no card behind it */
-#join-name { display: block; width: 100%; max-width: 320px; margin: 0 auto; padding: 12px 16px; font-size: 22px; text-align: center; border: 2px solid var(--pick, #e0b81f); background: var(--bg); } /* the first thing to fill in, framed in the color you picked */
+#join-name { display: block; width: 100%; max-width: 320px; margin: 0 auto; padding: 12px 16px; font-size: 22px; text-align: center; border: 0; background: var(--bg); } /* the first thing to fill in */
 #join-name::placeholder { color: var(--muted); font-style: italic; }
-#join-name:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pick, #e0b81f) 35%, transparent); }
+#join-name:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg) 20%, transparent); } /* a faint neutral ring, only while typing */
 #join button { display: flex; align-items: center; justify-content: center; gap: 12px; width: fit-content; margin: 12px auto 4px; padding: 4px 18px; font-size: 16px; font-weight: bold; letter-spacing: .2em; text-transform: uppercase; color: #e0b81f;
   background: none; border: 6px double #e0b81f; } /* a gilded double frame, smaller than the name box above it */
 #join button::before, #join button::after { content: ""; flex: none; width: 1.8em; height: 1.8em; background: currentColor;
