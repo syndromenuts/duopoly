@@ -1,5 +1,5 @@
-// The board's two dice, and the players' pawns, as real objects lying on it, drawn by three.js into a canvas laid over the
-// board. The camera sits where the lamp shader puts the player's eye and looks straight down, so the
+// The board's two dice, the players' pawns, and the crates and shipping containers, as real objects on it,
+// drawn by three.js into a canvas laid over the board. The camera sits where the lamp shader puts the player's eye and looks straight down, so the
 // board plane lands exactly on the board on screen; the lights are the shader's lamp and room light,
 // worked out the same way (in the board's own color space, not linear), so the dice look lit by the
 // same lamp. Throws come from dicephysics.js, and land on the server's numbers by printing the faces
@@ -120,7 +120,7 @@ export function init(board, { lamp: L, eye: E, home: homeFn }) {
   boardEl = board;
   home = homeFn;
   canvas = document.createElement("canvas");
-  canvas.id = "dice3d";
+  canvas.id = "scene3d";
   canvas.setAttribute("aria-hidden", "true");
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -149,7 +149,7 @@ export function init(board, { lamp: L, eye: E, home: homeFn }) {
   lamp.userData.full = 0.72 * L[2] * L[2] * Math.PI; // 0.72 of white right under it, as on the board
   lamp.castShadow = true;
   lamp.shadow.mapSize.set(2048, 2048);
-  lamp.shadow.focus = 0.75; // the shadow map reaches the board's edges, for the pawns standing there
+  lamp.shadow.focus = 0.75; // the shadow map reaches the board's edges, for the pawns and buildings standing there
   lamp.shadow.camera.near = 0.3;
   lamp.shadow.camera.far = 1.5;
   lamp.shadow.bias = -0.0004;
@@ -195,6 +195,7 @@ export function init(board, { lamp: L, eye: E, home: homeFn }) {
   }
   blobMap = blobTex;
   pawnGeo = pawnGeometry();
+  makeBuildings();
   setLamp(0);
   resize();
 }
@@ -500,5 +501,137 @@ export function setPawns(list) {
     pawn.blob.material.dispose();
     pawns.delete(key);
   }
+  draw();
+}
+
+// ------------------------------------------------------------------ crates and shipping containers
+
+// Both are built from plain boxes, in the colours of their 2D pictures, and each kind is drawn in one go
+// (instanced). They're one size all round the board, small enough for four crates to fit any square's strip.
+const CRATE = 0.016, CRATE_GAP = 0.0024; // a crate's edge, and the gap between crates, in board widths
+const BOX = [0.041, 0.0172, 0.0165]; // a container's length, height and width
+const MAX_CRATES = 32, MAX_CONTAINERS = 12; // all the bank has (game.py)
+let crates = null, containers = null, patches = null, builtKey = "";
+
+// One geometry from many boxes, each {size, at, color, turn?}, with `turn` a matrix applied after placing it.
+function boxes(parts) {
+  const pos = [], nrm = [], col = [], c = new THREE.Color();
+  for (const { size, at, color, turn } of parts) {
+    const g = new THREE.BoxGeometry(...size).toNonIndexed();
+    g.translate(...at);
+    if (turn) g.applyMatrix4(turn);
+    c.set(color);
+    for (const v of g.attributes.position.array) pos.push(v);
+    for (const v of g.attributes.normal.array) nrm.push(v);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+    g.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return geo;
+}
+
+// The twelve beams, `t` thick, along the edges of a box centred on the origin.
+function frameBeams(size, t, color) {
+  const parts = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (const a of [-1, 1]) {
+      for (const b of [-1, 1]) {
+        const s = [t, t, t], at = [0, 0, 0], u = (axis + 1) % 3, v = (axis + 2) % 3;
+        s[axis] = size[axis];
+        at[u] = (a * (size[u] - t)) / 2;
+        at[v] = (b * (size[v] - t)) / 2;
+        parts.push({ size: s, at, color });
+      }
+    }
+  }
+  return parts;
+}
+
+// A wooden crate, 1 across: a stout frame, with planks set back inside it and a brace corner to corner on
+// every side but the bottom.
+function crateGeometry() {
+  const WOOD = ["#d79a55", "#cb8d49", "#dfa561", "#d29450"], DARK = "#7a4a1e";
+  const parts = [{ size: [0.84, 0.84, 0.84], at: [0, 0, 0], color: "#4a2b10" }, ...frameBeams([1, 1, 1], 0.14, DARK)]; // the core shows as the gaps between planks
+  const half = Math.PI / 2;
+  for (const [x, z] of [[0, 0], [half, 0], [-half, 0], [0, half], [0, -half]]) { // top, then the four sides
+    const turn = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, 0, z));
+    WOOD.forEach((color, i) => parts.push({ size: [0.16, 0.05, 0.8], at: [(i - 1.5) * 0.185, 0.425, 0], color, turn }));
+    parts.push({ size: [0.14, 0.06, 1], at: [0, 0.455, 0], color: DARK, turn: turn.clone().multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 4)) });
+  }
+  return boxes(parts);
+}
+
+// A shipping container: ribbed steel between rails, a pale block at each corner to lift it by, and
+// doors with their locking rods at one end.
+function containerGeometry() {
+  const [l, h, w] = BOX, t = h * 0.08, STEEL = "#2a9aa8", GROOVE = "#12525b", PALE = "#e3e8ec";
+  const parts = [{ size: [l - 2 * t, h - 2 * t, w - 2 * t], at: [0, 0, 0], color: GROOVE }, ...frameBeams(BOX, t, STEEL)];
+  const n = 10, pitch = (l - 2 * t) / n, rib = t * 0.7, out = (full) => (full - 2 * t + rib) / 2; // ribs stand out from the core, just shy of the rails
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * pitch;
+    parts.push({ size: [pitch * 0.62, rib, w - 2 * t], at: [x, out(h), 0], color: STEEL });
+    for (const s of [-1, 1]) parts.push({ size: [pitch * 0.62, h - 2 * t, rib], at: [x, 0, s * out(w)], color: STEEL });
+  }
+  for (const s of [-1, 1]) {
+    parts.push({ size: [rib, h - 2 * t, (w - 2 * t) * 0.47], at: [-out(l), 0, s * (w - 2 * t) * 0.25], color: STEEL }); // the doors
+    parts.push({ size: [rib, h - 2 * t, t * 0.7], at: [-out(l) - rib / 2, 0, s * w * 0.2], color: PALE });
+    parts.push({ size: [rib, h - 2 * t, (w - 2 * t) * 0.28], at: [out(l), 0, s * (w - 2 * t) * 0.3], color: STEEL });
+  }
+  const block = h * 0.19, proud = h * 0.015;
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+    parts.push({ size: [block, block, block], color: PALE,
+      at: [x * ((l - block) / 2 + proud), y * ((h - block) / 2) + (y > 0 ? proud : 0), z * ((w - block) / 2 + proud)] });
+  }
+  return boxes(parts);
+}
+
+function makeBuildings() {
+  const solid = (geo, roughness, max) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0 }), max);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  };
+  crates = solid(crateGeometry(), 0.85, MAX_CRATES);
+  containers = solid(containerGeometry(), 0.5, MAX_CONTAINERS); // painted steel, a little shinier than the wood
+  // The same soft dark patch the dice and pawns have where they meet the board.
+  const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  patches = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: blobMap, color: 0, transparent: true, depthWrite: false, opacity: 0.4 }), MAX_CRATES + MAX_CONTAINERS);
+  patches.renderOrder = -1;
+  for (const m of [crates, containers, patches]) {
+    m.count = 0;
+    m.frustumCulled = false; // they're spread all round the board, so some are always in view
+    scene.add(m);
+  }
+}
+
+// Puts the buildings on the board: each street's {pos, x, z, n}, with n 1-4 crates or 5 for a container,
+// in a row centred on x and z (across and down the board, in board widths).
+export function setBuildings(list) {
+  if (!renderer) return;
+  const key = JSON.stringify(list);
+  if (key === builtKey) return;
+  builtKey = key;
+  crates.count = containers.count = patches.count = 0;
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), m = new THREE.Matrix4();
+  const add = (mesh, x, z, [l, h, w], scale, yaw) => {
+    if (mesh.count >= mesh.instanceMatrix.count) return;
+    // Seen from the eye, a piece leans away across the board. Standing it a touch nearer centres its
+    // middle, rather than its foot, on its place, so it stays in the strip and off the board's edge.
+    const k = h / 2 / camera.position.y;
+    x += (camera.position.x - x) * k;
+    z += (camera.position.z - z) * k;
+    turn.setFromAxisAngle(UP, yaw);
+    mesh.setMatrixAt(mesh.count++, m.compose(at.set(x, h / 2, z), turn, size.setScalar(scale)));
+    patches.setMatrixAt(patches.count++, m.compose(at.set(x, 0.0003, z), turn, size.set(l * 1.5, 1, w * 1.5)));
+  };
+  for (const { pos, x, z, n } of list) {
+    // Each is set down a little crooked, always the same way for its place, as if by hand.
+    if (n === 5) add(containers, x, z, BOX, 1, (hash(pos, 9) - 0.5) * 0.05);
+    else for (let i = 0; i < n; i++) add(crates, x + (i - (n - 1) / 2) * (CRATE + CRATE_GAP), z, [CRATE, CRATE, CRATE], CRATE, (hash(pos, i) - 0.5) * 0.14);
+  }
+  for (const mesh of [crates, containers, patches]) mesh.instanceMatrix.needsUpdate = true;
   draw();
 }

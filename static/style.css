@@ -260,7 +260,7 @@ html:has(#game:not([hidden])) { scrollbar-gutter: stable; } /* the scroll bar co
   border: 3px solid #1a1a1a; box-sizing: border-box; box-shadow: 0 3px 8px rgba(0,0,0,.45), 0 0 12px 3px rgba(246,201,14,.8); }
 #mover[hidden] { display: none; }
 /* With the 3D scene, each token is an unseen spot the size of a pawn's base, keeping the squares' layout
-   (and the name on hover); dice3d.js stands the pawn on it. */
+   (and the name on hover); scene3d.js stands the pawn on it. */
 .cell .dot.pawn { opacity: 0; width: calc(var(--B) * .0236); height: calc(var(--B) * .0236); margin: 0 1px; border: 0; box-shadow: none; }
 .cell .inmates .dot.pawn { margin: 0; }
 #center { grid-column: 2 / 11; grid-row: 2 / 11; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8px; color: var(--cell-fg); }
@@ -292,13 +292,13 @@ html:has(#game:not([hidden])) { scrollbar-gutter: stable; } /* the scroll bar co
 #status .notice { text-align: left; color: var(--fg); }
 #status .hint { margin: 4px 0; }
 #center .dice.spent .die, #center .dice.blocked .die { filter: grayscale(1) brightness(.7); opacity: .45; }
-/* The 3D dice (dice3d.js) lie on the board in a canvas over it, under the lamp's shade like the board itself.
+/* The 3D dice (scene3d.js) lie on the board in a canvas over it, under the lamp's shade like the board itself.
    The 2D dice keep their place, unseen, as the keyboard's roll button; clicks reach the 3D dice by raycast.
    End turn and notices that hold the game up sit over them. */
-#dice3d { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
-#board.dice3d #dice-box { z-index: 5; }
-#board.dice3d #center .dice { pointer-events: none; }
-#board.dice3d #center .dice .die { visibility: hidden; animation: none; }
+#scene3d { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); z-index: 4; pointer-events: none; }
+#board.scene3d #dice-box { z-index: 5; }
+#board.scene3d #center .dice { pointer-events: none; }
+#board.scene3d #center .dice .die { visibility: hidden; animation: none; }
 #board.dice-hover, #board.dice-hover * { cursor: pointer; }
 /* Notices that hold the game up sit over the dice, which grey out beneath them. */
 #dice-block { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; width: calc(var(--B) * .55);

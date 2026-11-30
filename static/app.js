@@ -35,7 +35,7 @@ let orderPending = false; // I clicked my turn-order die and the result hasn't a
 let orderHoldUntil = 0; // the finished turn order stays up until then, before the board appears
 let lastPhase = null;
 let mover3d = null; // where the moving pawn is, {pid, x, y, h} in board pixels, while it hops in 3D
-let dice3d = null; // the 3D dice (dice3d.js), once loaded; without WebGL the 2D dice stay
+let scene3d = null; // the 3D dice (scene3d.js), once loaded; without WebGL the 2D dice stay
 
 // ------------------------------------------------------------------ server
 
@@ -95,7 +95,7 @@ async function init() {
   BOARD = await (await fetch("/board.json")).json();
   buildBoard();
   bindStatic();
-  await loadDice3d();
+  await loadScene3d();
   if (token) {
     const r = await fetch("/action", { method: "POST", body: JSON.stringify({ token, type: "whoami" }) });
     if (!r.ok) setIdentity("", "");
@@ -107,15 +107,15 @@ async function init() {
 // A player's piece on the board: a dot, or with the 3D scene, an unseen spot that keeps the squares'
 // layout (and the name on hover) for a pawn to stand on. Extra style places it.
 function tokenHtml(p, style = "") {
-  if (!dice3d) return `<span class="dot" style="background:${p.color};${style}" title="${esc(p.name)}"></span>`;
+  if (!scene3d) return `<span class="dot" style="background:${p.color};${style}" title="${esc(p.name)}"></span>`;
   return `<span class="dot pawn" data-pid="${p.id}" style="${style}" title="${esc(p.name)}"></span>`;
 }
 
 // Stands each player's 3D pawn on their spot on the board, and the moving one where its hop has it.
 function syncPawns() {
-  if (!dice3d) return;
+  if (!scene3d) return;
   const board = $("board"), b = board.getBoundingClientRect();
-  if (!b.width || !S) return dice3d.setPawns([]);
+  if (!b.width || !S) return scene3d.setPawns([]);
   const W = board.offsetWidth; // the canvas's width, in the board's own (untransformed) pixels
   const list = [];
   for (const el of board.querySelectorAll(".dot.pawn")) {
@@ -128,40 +128,51 @@ function syncPawns() {
     const p = player(mover3d.pid), border = (W - board.clientWidth) / 2;
     if (p) list.push({ key: p.id, color: p.color, x: (mover3d.x + border) / W, z: (mover3d.y + border) / W, y: mover3d.h / W });
   }
-  dice3d.setPawns(list);
+  scene3d.setPawns(list);
+}
+
+// Stands the 3D crates and containers on the squares' colour strips.
+function syncBuildings() {
+  if (!scene3d) return;
+  const board = $("board"), b = board.getBoundingClientRect();
+  if (!b.width || !S) return scene3d.setBuildings([]);
+  scene3d.setBuildings([...board.querySelectorAll(".strip[data-built]")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { pos: +el.dataset.pos, n: +el.dataset.built, x: (r.left + r.width / 2 - b.left) / b.width, z: (r.top + r.height / 2 - b.top) / b.height };
+  }));
 }
 
 // Swaps the board's 2D dice for 3D ones lying on it. The #dice box stays, unseen, as the keyboard's
 // roll button and the spot the dice start from and are thrown toward.
-async function loadDice3d() {
+async function loadScene3d() {
   try {
-    const mod = await import("/dice3d.js");
+    const mod = await import("/scene3d.js");
     mod.init($("board"), { lamp: LAMP, eye: EYE, home: diceHome });
-    dice3d = mod;
+    scene3d = mod;
   } catch (e) {
     console.warn("3D dice unavailable:", e);
     return;
   }
   const board = $("board"), el = $("dice");
-  board.classList.add("dice3d");
-  new MutationObserver(() => dice3d.setState(el.classList.contains("spent") || el.classList.contains("blocked")))
+  board.classList.add("scene3d");
+  new MutationObserver(() => scene3d.setState(el.classList.contains("spent") || el.classList.contains("blocked")))
     .observe(el, { attributes: true, attributeFilter: ["class"] });
   const rollable = () => !!el.dataset.act;
-  const onDice = (e) => rollable() && !e.target.closest("button, select, input, a") && dice3d.hit(e.clientX, e.clientY);
+  const onDice = (e) => rollable() && !e.target.closest("button, select, input, a") && scene3d.hit(e.clientX, e.clientY);
   board.addEventListener("pointermove", (e) => {
     const on = onDice(e);
     board.classList.toggle("dice-hover", on);
-    dice3d.setHover(on || document.activeElement === el);
+    scene3d.setHover(on || document.activeElement === el);
   });
-  board.addEventListener("pointerleave", () => { board.classList.remove("dice-hover"); dice3d.setHover(document.activeElement === el); });
+  board.addEventListener("pointerleave", () => { board.classList.remove("dice-hover"); scene3d.setHover(document.activeElement === el); });
   board.addEventListener("click", (e) => { // a click on a die rolls, rather than opening the square under it
     if (e.target === el || !onDice(e)) return;
     e.stopPropagation();
     board.classList.remove("dice-hover");
     el.click();
   }, true);
-  el.addEventListener("focus", () => dice3d.setHover(rollable()));
-  el.addEventListener("blur", () => dice3d.setHover(false));
+  el.addEventListener("focus", () => scene3d.setHover(rollable()));
+  el.addEventListener("blur", () => scene3d.setHover(false));
 }
 
 // Where each die starts, in board widths: over the 2D dice's places.
@@ -304,7 +315,7 @@ function bindStatic() {
     if (b.dataset.act === "roll") { // the dice or the jail popup's Roll; one roll per click, a refused roll makes the dice clickable again
       setRollable(false);
       const dice = S.dev ? [...$("dev-dice").children].map((el) => (el.value ? Number(el.value) : null)) : null;
-      const from = dice3d?.spots(); // where my dice lie, so everyone's throw starts there and lands alike
+      const from = scene3d?.spots(); // where my dice lie, so everyone's throw starts there and lands alike
       return send("roll", { ...(dice ? { dice } : {}), ...(from ? { from } : {}) }).then((r) => r || render());
     }
     send(b.dataset.act, data);
@@ -391,10 +402,10 @@ function foldBoard() {
   unfoldBoard.run = null;
   document.querySelectorAll(".fold-layer").forEach((e) => e.remove());
   const board = $("board");
-  board.className = dice3d ? "folded dice3d" : "folded"; // the 3D dice stay, hiding the 2D ones
+  board.className = scene3d ? "folded scene3d" : "folded"; // the 3D dice stay, hiding the 2D ones
   board.style.opacity = board.style.clipPath = board.style.transform = "";
-  dice3d?.setLamp(0);
-  dice3d?.reset();
+  scene3d?.setLamp(0);
+  scene3d?.reset();
 }
 
 // ------------------------------------------------------------------ lamplight
@@ -517,8 +528,9 @@ function lightBoard() {
     }
   }
   ctx.putImageData(img, 0, 0);
-  dice3d?.resize();
+  scene3d?.resize();
   syncPawns();
+  syncBuildings();
 }
 addEventListener("resize", () => {
   clearTimeout(lightBoard.timer);
@@ -538,15 +550,15 @@ function flickerLamp() {
   let t = 0;
   for (const [lvl, hold] of LAMP_FLICKER) { t += SNAP; steps.push([t, lvl]); t += hold; steps.push([t, lvl]); }
   const total = t;
-  if (dice3d) { // the dice are lit by the same lamp, so they flicker on with it
+  if (scene3d) { // the dice are lit by the same lamp, so they flicker on with it
     let start; // the first frame's own time: that can be earlier than performance.now() here, as frames are stamped when they begin
     const tick = (now) => {
       start ??= now;
       const ms = now - start;
       const k = steps.findIndex(([at]) => at > ms);
-      if (k < 0) return dice3d.setLamp(1);
+      if (k < 0) return scene3d.setLamp(1);
       const [[t0, l0], [t1, l1]] = [steps[k - 1], steps[k]];
-      dice3d.setLamp(l0 + ((l1 - l0) * (ms - t0)) / (t1 - t0));
+      scene3d.setLamp(l0 + ((l1 - l0) * (ms - t0)) / (t1 - t0));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -570,7 +582,7 @@ async function unfoldBoard(instant = false) {
       requestAnimationFrame(() => requestAnimationFrame(() => board.classList.remove("no-anim")));
     }
     board.classList.add("lit");
-    dice3d?.setLamp(1);
+    scene3d?.setLamp(1);
     if (!instant && !document.hidden) board.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
     return;
   }
@@ -778,8 +790,11 @@ function renderBoard() {
     const h = housesOn(i);
     const here = S.players.filter((p) => !p.bankrupt && p.pos === i && p.id !== moving);
     let html = "";
-    // Buildings sit in the colour strip.
-    if (sp.type === "property") html += `<div class="strip" style="background:${BOARD.colors[sp.group]}">${buildingsHtml(h)}</div>`;
+    // Buildings sit in the colour strip: in 3D, or drawn flat without it.
+    if (sp.type === "property") {
+      const built = scene3d && h ? ` data-pos="${i}" data-built="${h}"` : "";
+      html += `<div class="strip"${built} style="background:${BOARD.colors[sp.group]}">${scene3d ? "" : buildingsHtml(h)}</div>`;
+    }
     if (sp.type === "jail") {
       // Jailed players sit inside the cell, behind the bars; visitors stay in the L outside the box.
       html += `<div class="jailbox"><div class="inmates">${inmateDots(here.filter((p) => p.in_jail))}</div>${JAIL_BARS}</div>`;
@@ -796,6 +811,7 @@ function renderBoard() {
     c.classList.toggle("mort", isMortgaged(i));
   });
   syncPawns();
+  syncBuildings();
   renderDice();
   let center = "";
   if (S.phase === "over") center += `<h2>🏆 ${pname(S.winner)} wins!</h2>${btn("New game", "vote_reset")}`;
@@ -874,7 +890,7 @@ function setDie(die, v) {
 }
 
 function setDice(a, b) {
-  if (dice3d) return dice3d.show([a, b]);
+  if (scene3d) return scene3d.show([a, b]);
   [a, b].forEach((v, k) => {
     const die = $("dice").children[k];
     die.hidden = !v;
@@ -886,7 +902,7 @@ function setDice(a, b) {
 function setRollable(on) {
   const el = $("dice");
   el.classList.toggle("ready", on);
-  dice3d?.setReady(on);
+  scene3d?.setReady(on);
   $("dev-dice").hidden = !(on && S.dev);
   if (on) {
     el.dataset.act = "roll";
@@ -906,8 +922,8 @@ function renderDice() {
 }
 
 function animateDice() {
-  if (dice3d) { // thrown for real; with reduced motion they just turn up showing the result
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) rollingUntil = Date.now() + dice3d.roll(S.dice || [1, 1], S.roll_id, S.dice_from);
+  if (scene3d) { // thrown for real; with reduced motion they just turn up showing the result
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) rollingUntil = Date.now() + scene3d.roll(S.dice || [1, 1], S.roll_id, S.dice_from);
     return;
   }
   // Enlarge the dice while rolling and for a moment after the result lands.
@@ -964,8 +980,8 @@ async function animateMoves(moves, cards = [], flows = []) {
   tok.style.background = player(pid)?.color || "#888";
   const place = ([x, y]) => (tok.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`);
   place(cellCenter(moves[0].from));
-  tok.hidden = !!dice3d;
-  if (dice3d) {
+  tok.hidden = !!scene3d;
+  if (scene3d) {
     const [x, y] = cellCenter(moves[0].from);
     mover3d = { pid, x, y, h: 0 };
     renderBoard(); // takes their pawn off its square, to stand on the hop's start
@@ -985,7 +1001,7 @@ async function animateMoves(moves, cards = [], flows = []) {
     requestAnimationFrame(step);
   });
   const hop = (a, b, ms, lift) => {
-    if (dice3d) return hop3d(a, b, ms, lift);
+    if (scene3d) return hop3d(a, b, ms, lift);
     const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - lift];
     const kf = [a, mid, b].map(([x, y], k) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${k === 1 ? 1.35 : 1})` }));
     return tok.animate(kf, { duration: ms, easing: "ease-in-out" }).finished.then(() => place(b), () => {});
@@ -1195,7 +1211,7 @@ function ownedTiles(id) {
         <span class="nm">${esc(sp.name)}</span><span class="cnt">×${group.length}</span></button>`);
       continue;
     }
-    // Buildings sit in the colour strip, drawn as on the board.
+    // Buildings sit in the colour strip, drawn flat.
     // Stations and utilities are tinted all over instead of carrying a strip.
     tiles.push(`<button type="button" class="tprop${kind ? " " + kind : ""}${isMortgaged(pos) ? " m" : ""}" data-pos="${pos}" onclick="openProp=${pos};renderProp()" title="${isMortgaged(pos) ? "Mortgaged" : ""}">
       ${kind ? "" : `<span class="strip" style="background:${groupColor(pos)}">${buildingsHtml(housesOn(pos))}</span>`}<span class="nm">${esc(sp.name)}</span></button>`);

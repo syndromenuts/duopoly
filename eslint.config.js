@@ -10,7 +10,7 @@ export default [
     languageOptions: { sourceType: "script", globals: globals.browser },
   },
   {
-    files: ["static/dice3d.js", "static/dicephysics.js"],
+    files: ["static/scene3d.js", "static/dicephysics.js"],
     languageOptions: { sourceType: "module", globals: globals.browser },
   },
   {
