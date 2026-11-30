@@ -729,6 +729,18 @@ function tumble() {
 const JAIL_BARS = `<svg class="bars" viewBox="0 0 40 40"><path d="M6.75 0v40M15 0v40M23.25 0v40"/>
   <rect class="lock" x="30" y="15" width="10" height="12" rx="1.5"/><path class="keyhole" d="M35 18.5a1.8 1.8 0 1 1 0 3.6a1.8 1.8 0 1 1 0-3.6M34.2 21.5h1.6l.6 3.5h-2.8z"/></svg>`;
 
+// The game state calls the buildings "house" and "hotel"; players see these names and pictures instead.
+const BUILDING_NAMES = { house: "crate", hotel: "shipping container" };
+// A wooden crate: a planked box, framed and braced corner to corner.
+const CRATE = `<svg class="crate" viewBox="0 0 16 16" aria-hidden="true"><rect x=".75" y=".75" width="14.5" height="14.5" rx="1" fill="#d79a55" stroke="#1a1a1a" stroke-width="1.5"/>
+  <path d="M4 12 12 4" stroke="#7a4a1e" stroke-width="2.4"/><rect x="3.4" y="3.4" width="9.2" height="9.2" fill="none" stroke="#7a4a1e" stroke-width="1.3"/></svg>`;
+// A shipping container, side on: a long corrugated steel box with a block at each corner to lift it by.
+const CONTAINER = `<svg class="container" viewBox="0 0 34 16" aria-hidden="true"><rect x=".75" y="1.25" width="32.5" height="13.5" fill="#2a9aa8" stroke="#1a1a1a" stroke-width="1.5"/>
+  <path d="M6 4v8M9.15 4v8M12.3 4v8M15.45 4v8M18.6 4v8M21.75 4v8M24.9 4v8M28 4v8" stroke="#12525b" stroke-width="1.3"/>
+  <path d="M.75 1.25h3v3h-3zM30.25 1.25h3v3h-3zM.75 11.75h3v3h-3zM30.25 11.75h3v3h-3z" fill="#e3e8ec" stroke="#1a1a1a"/></svg>`;
+// The buildings on a street: 1-4 crates, or 5 for a shipping container. `pad` keeps the row even when it's empty.
+const buildingsHtml = (h, pad = false) => (h || pad ? `<span class="bld">${h === 5 ? CONTAINER : CRATE.repeat(h)}</span>` : "");
+
 // Pictures for the middle of the Mystery, Treasure, tax, station, utility, Car Park and Police Station squares.
 const SQUARE_ICONS = {
   chance: `<svg class="icon" viewBox="0 0 24 24"><path d="M8 8.5a4 4 0 1 1 5.6 3.7c-1 .45-1.6 1.3-1.6 2.3v1.5"/><circle class="fill" cx="12" cy="19.5" r="1.4"/></svg>`,
@@ -766,9 +778,8 @@ function renderBoard() {
     const h = housesOn(i);
     const here = S.players.filter((p) => !p.bankrupt && p.pos === i && p.id !== moving);
     let html = "";
-    // Buildings sit in the colour strip, as on the real board.
-    const bld = h ? `<div class="bld${h === 5 ? " hotel" : ""}">${h === 5 ? "" : "■".repeat(h)}</div>` : "";
-    if (sp.type === "property") html += `<div class="strip" style="background:${BOARD.colors[sp.group]}">${bld}</div>`;
+    // Buildings sit in the colour strip.
+    if (sp.type === "property") html += `<div class="strip" style="background:${BOARD.colors[sp.group]}">${buildingsHtml(h)}</div>`;
     if (sp.type === "jail") {
       // Jailed players sit inside the cell, behind the bars; visitors stay in the L outside the box.
       html += `<div class="jailbox"><div class="inmates">${inmateDots(here.filter((p) => p.in_jail))}</div>${JAIL_BARS}</div>`;
@@ -788,7 +799,7 @@ function renderBoard() {
   renderDice();
   let center = "";
   if (S.phase === "over") center += `<h2>🏆 ${pname(S.winner)} wins!</h2>${btn("New game", "vote_reset")}`;
-  center += `<div class="hint">Bank: ${S.bank_houses} houses, ${S.bank_hotels} hotels${S.rules.free_parking ? ` · Pot $${S.pot}` : ""}</div>`;
+  center += `<div class="hint">Bank: ${S.bank_houses} crates, ${S.bank_hotels} shipping containers${S.rules.free_parking ? ` · Pot $${S.pot}` : ""}</div>`;
   center += `<div class="hint">Click any space for details. Click your own properties to build or mortgage.</div>`;
   const m = me();
   const canEnd = !!m && !m.bankrupt && S.phase === "playing" && myTurn() && !animating && S.stage === "done" && !(S.blocked && waitingReason());
@@ -1039,7 +1050,7 @@ function applyFlows(flows) {
 // Keys the roll on screen plays out itself, so they wait for it to finish.
 const ROLL_KEYS = new Set(["dice", "dice_from", "doubles", "roll_id", "moves", "drawn", "flows", "log", "stage", "turn", "blocked"]);
 
-// Puts what changed since the held state (a house built, a trade, a bid... made while
+// Puts what changed since the held state (a crate built, a trade, a bid... made while
 // a roll is still playing out) on screen straight away, rather than once the roll ends.
 // Cash moves by the change alone, so the roll's own payments still land with the roll.
 function catchUp(prev, next) {
@@ -1092,7 +1103,7 @@ function waitingReason(skipMine = false) {
   for (const p of S.players) {
     if (skipMine && p.id === myId) continue;
     if (p.pending_mortgages.length) out.push(`${esc(p.name)} must decide on mortgaged property`);
-    if (p.pending_build) out.push(`${esc(p.name)} must place an auctioned ${p.pending_build}`);
+    if (p.pending_build) out.push(`${esc(p.name)} must place an auctioned ${BUILDING_NAMES[p.pending_build]}`);
   }
   return out.join("; ");
 }
@@ -1129,7 +1140,7 @@ function renderMe() {
       block += `<div class="notice">You received mortgaged <b>${esc(space(pos).name)}</b>. Pay it off now for $${mv + fee}, or pay $${fee} (10%) and keep it mortgaged.<br>
         ${btn(`Pay off $${mv + fee}`, "mortgage_choice", { pos, pay_off: true })}${btn(`Keep mortgaged ($${fee})`, "mortgage_choice", { pos, pay_off: false }, "secondary")}</div>`;
     }
-    if (m.pending_build) block += `<div class="notice">You won a ${m.pending_build}. Click one of your properties and choose Build to place it.</div>`;
+    if (m.pending_build) block += `<div class="notice">You won a ${BUILDING_NAMES[m.pending_build]}. Click one of your properties and choose Build to place it.</div>`;
     const others = S.blocked ? waitingReason(true) : ""; // shown to everyone, whoever's turn it is
     if (others) block += `<div class="notice">Waiting: ${others}</div>`;
     if (myTurn() && !animating) { // the turn's prompts wait until the roll has finished playing out
@@ -1185,21 +1196,20 @@ function ownedTiles(id) {
       continue;
     }
     // Buildings sit in the colour strip, drawn as on the board.
-    const h = housesOn(pos), bld = h ? `<span class="bld${h === 5 ? " hotel" : ""}">${h === 5 ? "" : "■".repeat(h)}</span>` : "";
     // Stations and utilities are tinted all over instead of carrying a strip.
     tiles.push(`<button type="button" class="tprop${kind ? " " + kind : ""}${isMortgaged(pos) ? " m" : ""}" data-pos="${pos}" onclick="openProp=${pos};renderProp()" title="${isMortgaged(pos) ? "Mortgaged" : ""}">
-      ${kind ? "" : `<span class="strip" style="background:${groupColor(pos)}">${bld}</span>`}<span class="nm">${esc(sp.name)}</span></button>`);
+      ${kind ? "" : `<span class="strip" style="background:${groupColor(pos)}">${buildingsHtml(housesOn(pos))}</span>`}<span class="nm">${esc(sp.name)}</span></button>`);
   }
   return `<div class="trade-props">${tiles.join("")}</div>`;
 }
 
-// Rent by house level for a street, or by stations owned for a station; row `cur` is highlighted.
+// Rent by building level for a street, or by stations owned for a station; row `cur` is highlighted.
 function rentTable(sp, cur) {
   if (sp.type === "station")
     return `<table class="rent"><tr><td>1 station</td><td>$25</td></tr><tr><td>2 stations</td><td>$50</td></tr><tr><td>3 stations</td><td>$100</td></tr><tr><td>4 stations</td><td>$200</td></tr></table>`;
-  const labels = ["Rent", "With 1 house", "With 2 houses", "With 3 houses", "With 4 houses", "With hotel"];
+  const labels = ["Rent", "With 1 crate", "With 2 crates", "With 3 crates", "With 4 crates", "With shipping container"];
   return `<table class="rent">` + sp.rent.map((r, i) => `<tr class="${i === cur ? "cur" : ""}"><td>${labels[i]}</td><td>$${r}</td></tr>`).join("") +
-    `<tr><td colspan="2" class="note">Rent doubles with the full color set (no houses)</td></tr><tr><td>House / hotel cost</td><td>$${sp.house_cost} each</td></tr></table>`;
+    `<tr><td colspan="2" class="note">Rent doubles with the full color set (no crates)</td></tr><tr><td>Crate / shipping container cost</td><td>$${sp.house_cost} each</td></tr></table>`;
 }
 
 // The colored name bar atop the buy offer and the property info; stations and utilities take their square's tint.
@@ -1208,8 +1218,7 @@ const squareKind = (sp) => (sp.type === "station" ? "station" : sp.type === "uti
 function propHead(sp, h = 0, pad = false) {
   const kind = squareKind(sp);
   if (kind) return `<div class="prop-head ${kind}">${esc(sp.name)}</div>`;
-  const bld = h || pad ? `<div class="bld${h === 5 ? " hotel" : ""}">${h === 5 ? "" : "■".repeat(h)}</div>` : "";
-  return `<div class="prop-head" style="background:${BOARD.colors[sp.group] || "#555"}">${esc(sp.name)}${bld}</div>`;
+  return `<div class="prop-head" style="background:${BOARD.colors[sp.group] || "#555"}">${esc(sp.name)}${buildingsHtml(h, pad)}</div>`;
 }
 
 // The offer to buy the space you landed on, laid over the middle of the board once the roll has played out.
@@ -1253,8 +1262,8 @@ function renderAuction() {
     const rent = sp.type === "utility" ? `<div class="hint">Rent 4× the dice, 10× with both utilities</div>` : rentTable(sp, -1);
     deed = `${propHead(sp)}<div class="hint">Listed at $${sp.price}</div>${rent}`;
   } else {
-    deed = `<div class="prop-head" style="background:${lot.kind === "hotel" ? "var(--hotel)" : "var(--build)"}">One ${lot.kind}</div>
-      <div class="hint">Building shortage: the bank has run low, so the last ${lot.kind} goes to the highest bidder.</div>`;
+    deed = `<div class="prop-head" style="background:${lot.kind === "hotel" ? "var(--container)" : "var(--crate)"}">One ${BUILDING_NAMES[lot.kind]}${buildingsHtml(lot.kind === "hotel" ? 5 : 1)}</div>
+      <div class="hint">Building shortage: the bank has run low, so the last ${BUILDING_NAMES[lot.kind]} goes to the highest bidder.</div>`;
   }
   const deedBox = $("auction-deed");
   if (deedBox.dataset.html !== deed) { deedBox.innerHTML = deed; deedBox.dataset.html = deed; }
@@ -1381,7 +1390,7 @@ function renderPlayerDetail() {
   let html = `<h2><span class="dot" style="background:${p.color}"></span> ${esc(p.name)}${p.id === myId ? " (you)" : ""}</h2>
     <div class="hint">${status}${extra.length ? " · " + extra.join(" · ") : ""}</div>
     <div class="pstats">${stat("Cash", cashHtml(p))}${stat("Total worth", dollars(netCash(p) + raise))}${stat("Properties", props.length)}
-      ${stat("Houses / hotels", `${houses} / ${hotels}`)}${stat("Mortgaged", props.filter(isMortgaged).length)}${stat("Jail cards", p.cards)}</div>
+      ${stat("Crates / containers", `${houses} / ${hotels}`)}${stat("Mortgaged", props.filter(isMortgaged).length)}${stat("Jail cards", p.cards)}</div>
     <div class="hint">Total worth is cash, less any debts, plus what selling every building and mortgaging every property would raise.</div>`;
   for (const d of S.debts.filter((d) => d.debtor === p.id)) html += `<div class="notice bad">Owes <b>$${d.amount}</b> to ${pname(d.creditor)} (${esc(d.reason)}).</div>`;
   html += props.length ? ownedTiles(p.id) : `<div class="hint">No properties.</div>`;
@@ -1494,9 +1503,12 @@ function deedHtml(pos, bare = false, pad = false) {
     const m = me();
     if (!bare && owner === myId && S.phase === "playing" && !m.bankrupt) {
       if (sp.type === "property") {
-        const kind = (b) => steady(b, b === "hotel" ? "house" : "hotel");
-        if (h < 5) build += btn(m.pending_build ? `Place auctioned ${m.pending_build}` : `Build ${kind(h === 4 ? "hotel" : "house")} ($${sp.house_cost})`, "build", { pos }, "go");
-        if (h) sell += btn(`Sell ${kind(h === 5 ? "hotel" : "house")} (+$${sp.house_cost / 2})`, "sell_building", { pos }, "secondary");
+        // The whole label is steadied, not just the name, so the shorter one sits centred with no gap in it.
+        // "Container" alone keeps Sell on one row with Mortgage.
+        const short = { house: "crate", hotel: "container" };
+        const label = (b, text) => steady(text(short[b]), text(short[b === "hotel" ? "house" : "hotel"]));
+        if (h < 5) build += btn(m.pending_build ? `Place auctioned ${BUILDING_NAMES[m.pending_build]}` : label(h === 4 ? "hotel" : "house", (b) => `Build ${b} ($${sp.house_cost})`), "build", { pos }, "go");
+        if (h) sell += btn(label(h === 5 ? "hotel" : "house", (b) => `Sell ${b} (+$${sp.house_cost / 2})`), "sell_building", { pos }, "secondary");
       }
       if (isMortgaged(pos)) {
         if (!m.pending_mortgages.includes(pos)) sell = btn(`Pay off mortgage ($${mv + fee})`, "unmortgage", { pos }) + sell;
@@ -1507,8 +1519,8 @@ function deedHtml(pos, bare = false, pad = false) {
   return acts ? html + `<div class="acts">${acts}</div>` : html;
 }
 
-// Shows one word while keeping room for another, so a button doesn't change width (and reflow
-// its row) when its label flips, e.g. from house to hotel.
+// Shows one label while keeping room for another, so a button doesn't change width (and reflow
+// its row) when its label flips, e.g. from crate to shipping container.
 const steady = (shown, other) => `<span class="steady"><span>${shown}</span><span aria-hidden="true">${other}</span></span>`;
 
 // ------------------------------------------------------------------ trading

@@ -31,7 +31,7 @@ podman run -d --name duopoly -p 8000:8000 duopoly
 - Building:
   - You need the whole color group, with nothing in it mortgaged.
   - Building and selling must be even across the group.
-  - The bank has 32 houses and 12 hotels.
+  - The bank has 32 crates and 12 shipping containers. A shipping container is built on a property with four crates, which go back to the bank.
   - When there aren't enough buildings for everyone who can build, a shortage auction is held.
   - Buildings sell back at half price.
 - Mortgages:

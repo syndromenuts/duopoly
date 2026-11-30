@@ -103,7 +103,7 @@ CHANCE = [
     ("Get Out of Jail Free. Keep this card until needed or traded.", ("jailfree",)),
     ("Go back 3 spaces.", ("back", 3)),
     ("Go to Jail. Do not pass Start, do not collect $200.", ("jail",)),
-    ("General repairs: pay $25 per house and $100 per hotel.", ("repairs", 25, 100)),
+    ("General repairs: pay $25 per crate and $100 per shipping container.", ("repairs", 25, 100)),
     ("Speeding fine: pay $100.", ("money", -100)),
     ("Take a trip to South Station. If you pass Start, collect $200.", ("advance", 5)),
     ("You have been elected chairman of the board. Pay each player $50.", ("pay_each", 50)),
@@ -124,7 +124,7 @@ CHEST = [
     ("Pay hospital fees of $100.", ("money", -100)),
     ("Pay school fees of $50.", ("money", -50)),
     ("Receive $150 consultancy fee.", ("money", 150)),
-    ("Street repairs: pay $40 per house and $115 per hotel.", ("repairs", 40, 115)),
+    ("Street repairs: pay $40 per crate and $115 per shipping container.", ("repairs", 40, 115)),
     ("You have won second prize in a beauty contest. Collect $100.", ("money", 100)),
     ("You inherit $100.", ("money", 100)),
 ]

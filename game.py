@@ -14,6 +14,8 @@ from board import DECKS, GROUPS, JAIL, JAILFREE_INDEX, SPACES, YEN, yen_name
 TOKEN_COLORS = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f032e6", "#9a6324"]
 DEFAULT_RULES = {"free_parking": False, "double_go": False, "jail_no_rent": False, "start_cash": 1500}
 MAX_PLAYERS = 8
+# Buildings are "house" and "hotel" in the code and state; players see these names.
+BUILDING_NAMES = {"house": "crate", "hotel": "shipping container"}
 KICK_AFTER = {"lobby": 15, "order": 15, "playing": 120}
 
 
@@ -531,7 +533,7 @@ class Game:
         self.auction = None
         self.last_auction = {"n": (self.last_auction or {}).get("n", 0) + 1, "kind": a["kind"], "pos": a["pos"],
                              "winner": a["bidder"], "high": a["high"]}
-        what = SPACES[a["pos"]]["name"] if a["kind"] == "property" else f"a {a['kind']}"
+        what = SPACES[a["pos"]]["name"] if a["kind"] == "property" else f"a {BUILDING_NAMES[a['kind']]}"
         if a["bidder"]:
             w = self.players[a["bidder"]]
             self.say(f"{w.name} won the auction for {what} at ${a['high']}.")
@@ -572,7 +574,7 @@ class Game:
             return "A property in this group is mortgaged."
         h = self.houses.get(pos, 0)
         if h >= 5:
-            return "It already has a hotel."
+            return "It already has a shipping container."
         if h > min(self.houses.get(q, 0) for q in group):
             return "You must build evenly across the group."
         return None
@@ -602,29 +604,29 @@ class Game:
         name = SPACES[pos]["name"]
         if p.pending_build:
             if p.pending_build != kind:
-                raise GameError(f"Place your auctioned {p.pending_build} on a property that can take one.")
+                raise GameError(f"Place your auctioned {BUILDING_NAMES[p.pending_build]} on a property that can take one.")
             p.pending_build = None
             self.place(pos, kind)
-            self.say(f"{p.name} placed the auctioned {kind} on {name}.")
+            self.say(f"{p.name} placed the auctioned {BUILDING_NAMES[kind]} on {name}.")
             return
         waiting = [o.name for o in self.alive() if o.pending_build]
         if waiting:
             raise GameError(f"Waiting for {waiting[0]} to place an auctioned building.")
         supply = self.bank_hotels if kind == "hotel" else self.bank_houses
         if supply == 0:
-            raise GameError(f"The bank has no {kind}s left.")
+            raise GameError(f"The bank has no {BUILDING_NAMES[kind]}s left.")
         cost = SPACES[pos]["house_cost"]
         if p.cash < cost:
             raise GameError("Not enough cash.")
         wanting = [o.id for o in self.alive() if self.can_build_somewhere(o, kind)]
         if len(wanting) > 1 and len(wanting) > supply:
-            self.say(f"Building shortage: only {supply} {kind}(s) left. {p.name} opens an auction at ${cost}.")
+            self.say(f"Building shortage: only {supply} {BUILDING_NAMES[kind]}(s) left. {p.name} opens an auction at ${cost}.")
             self.start_auction(kind, opener=p.id, opening=cost, bidders=wanting)
             return
         p.cash -= cost
         self.flow(p.id, None, cost)
         self.place(pos, kind)
-        self.say(f"{p.name} built a {kind} on {name}.")
+        self.say(f"{p.name} built a {BUILDING_NAMES[kind]} on {name}.")
 
     def a_sell_building(self, p, data):
         self.require_manage(p)
@@ -637,7 +639,7 @@ class Game:
             raise GameError("You must sell evenly across the group.")
         if h == 5:
             if self.bank_houses < 4:
-                raise GameError("The bank lacks 4 houses to break the hotel down. Use 'Sell all in group'.")
+                raise GameError("The bank lacks 4 crates to break the shipping container down. Use 'Sell all in group'.")
             self.houses[pos] = 4
             self.bank_hotels += 1
             self.bank_houses -= 4
