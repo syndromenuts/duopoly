@@ -539,8 +539,9 @@ function flickerLamp() {
   for (const [lvl, hold] of LAMP_FLICKER) { t += SNAP; steps.push([t, lvl]); t += hold; steps.push([t, lvl]); }
   const total = t;
   if (dice3d) { // the dice are lit by the same lamp, so they flicker on with it
-    const start = performance.now();
+    let start; // the first frame's own time: that can be earlier than performance.now() here, as frames are stamped when they begin
     const tick = (now) => {
+      start ??= now;
       const ms = now - start;
       const k = steps.findIndex(([at]) => at > ms);
       if (k < 0) return dice3d.setLamp(1);
